@@ -7,6 +7,7 @@ import Landing from "./pages/Landing";
 import Ledger from "./pages/Ledger";
 import NotFound from "./pages/NotFound";
 import UnderTheHood from "./pages/UnderTheHood";
+import Worker from "./pages/Worker";
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -35,6 +36,7 @@ export default function App() {
         <Route path="/c/:crewId/ledger" element={<Ledger />} />
         <Route path="/c/:crewId/insights" element={<Insights />} />
         <Route path="/c/:crewId/how" element={<UnderTheHood />} />
+        <Route path="/w/:token" element={<Worker />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>
