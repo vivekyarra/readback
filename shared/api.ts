@@ -353,6 +353,141 @@ export type TranscribeResponse = {
   text: string;
 };
 
+export type LedgerCellDTO = {
+  pointId: string;
+  label: string;
+  finalVerdict: FinalVerdict | null;
+  round: number | null;
+  decidedAt: string | null;
+};
+
+export type LedgerRowDTO = {
+  workerId: string;
+  name: string;
+  role: string;
+  languageCode: string | null;
+  languageName: string | null;
+  isSimulated: boolean;
+  isJudgeSlot: boolean;
+  ord: number;
+  deliveryId: string | null;
+  status: DeliveryStatus | null;
+  cells: LedgerCellDTO[];
+};
+
+export type LedgerEventDTO = {
+  id: string;
+  briefId: string | null;
+  workerId: string | null;
+  actor: string;
+  type: string;
+  payload: Record<string, unknown>;
+  prevHash: string | null;
+  hash: string | null;
+  createdAt: string;
+};
+
+export type ChainIntegrityDTO = {
+  ok: boolean;
+  checked: number;
+  brokenAt: number | null;
+  reason: "prev_hash_mismatch" | "hash_mismatch" | "missing_hash" | null;
+};
+
+/** The per-point proof-of-understanding matrix plus the crew's event chain. */
+export type LedgerDTO = {
+  crew: CrewDTO;
+  brief: BriefDTO | null;
+  points: { id: string; label: string; text: string; critical: boolean }[];
+  workers: LedgerRowDTO[];
+  events: LedgerEventDTO[];
+  integrity: ChainIntegrityDTO;
+  generatedAt: string;
+};
+
+export type SuggestionDTO = {
+  term: string;
+  whyItFails: string;
+  betterEnglish: string;
+  betterNative: string;
+};
+
+export type TermFailureDTO = {
+  term: string;
+  failures: number;
+  total: number;
+  rate: number;
+  lastSeen: string | null;
+};
+
+export type LanguageInsightDTO = {
+  languageCode: string;
+  languageName: string;
+  comprehension: {
+    total: number;
+    understood: number;
+    misunderstood: number;
+    unclear: number;
+    rate: number;
+  };
+  drift: { drifted: number; total: number; rate: number };
+  terms: TermFailureDTO[];
+  examples: string[];
+  /** Daily failure counts for the last 14 days, oldest first. */
+  trend: number[];
+  suggestions: SuggestionDTO[];
+};
+
+export type InsightsDTO = {
+  crew: CrewDTO;
+  /** True because the numbers include the synthetic sample-history crew. */
+  includesSampleHistory: boolean;
+  sampleCrewName: string;
+  languages: LanguageInsightDTO[];
+  totals: { results: number; understood: number; rate: number };
+  generatedAt: string;
+};
+
+export type SuggestRequest = {
+  languageCode: string;
+};
+
+export type SuggestResponse = {
+  languageCode: string;
+  suggestions: SuggestionDTO[];
+  cached: boolean;
+  credits: number;
+};
+
+export type AiCallDTO = {
+  id: string;
+  briefId: string | null;
+  stage: string;
+  provider: Provider;
+  model: string;
+  latencyMs: number;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  ok: boolean;
+  isFallback: boolean;
+  fromCache: boolean;
+  estCredits: number;
+  error: string | null;
+  createdAt: string;
+};
+
+export type TableCountDTO = {
+  table: string;
+  count: number;
+};
+
+export type CallsDTO = {
+  crew: CrewDTO;
+  calls: AiCallDTO[];
+  counts: TableCountDTO[];
+  generatedAt: string;
+};
+
 export function isFinalVerdict(value: string): value is FinalVerdict {
   return value === "understood" || value === "misunderstood" || value === "unclear";
 }

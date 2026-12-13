@@ -172,7 +172,10 @@ export async function splitStage(
   try {
     let result;
     try {
-      result = await splitInstruction(brief.original_text, aiClient(deps));
+      result = await splitInstruction(brief.original_text, aiClient(deps), {
+        crewId: brief.crew_id,
+        briefId,
+      });
     } catch (error) {
       const failure = failureFor("split", null, error);
       await markFailed(briefId, failure.message);

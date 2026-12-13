@@ -64,6 +64,7 @@ export type SplitResult =
 export async function splitInstruction(
   instruction: string,
   client: AiClient = defaultAiClient(),
+  context?: { crewId?: string | null; briefId?: string | null; skipCache?: boolean },
 ): Promise<SplitResult> {
   const prompt = splitPrompt(instruction);
   const result = await client.json({
@@ -72,6 +73,7 @@ export async function splitInstruction(
     user: prompt.user,
     schema: splitSchema,
     temperature: 0.2,
+    context,
     validate: validateSplit,
   });
 
