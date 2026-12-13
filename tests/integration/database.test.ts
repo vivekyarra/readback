@@ -16,7 +16,7 @@ const EVENT_CREW = randomUUID();
 
 beforeAll(async () => {
   const result = await applyMigrations({ reset: true });
-  expect(result.version).toBe("0005");
+  expect(result.version).toBe("0006");
   const { hash } = newCrewToken();
   await query(
     `INSERT INTO crews (id, name, site_type, supervisor, owner_token)
@@ -32,7 +32,7 @@ afterAll(async () => {
 describe("schema", () => {
   it("reports its version and accepts queries", async () => {
     expect(await ping()).toBe(true);
-    expect(await schemaVersion()).toBe("0005");
+    expect(await schemaVersion()).toBe("0006");
   });
 
   it("seeds the 30-day synthetic crew", async () => {

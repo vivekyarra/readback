@@ -221,6 +221,11 @@ export type VerifyLanguageResult = {
   action: "verified" | "needs_approval" | "warn";
   failedCritical: boolean;
   seriousLabels: string[];
+  /** First-pass blind back-translations and comparisons, kept for the ledger. */
+  first: {
+    backs: BacktranslateItem[];
+    compares: CompareOutput["items"];
+  };
   retry: {
     labels: string[];
     translations: TranslationItem[];
@@ -279,7 +284,10 @@ export async function verifyLanguage(input: {
     }));
 
     try {
-      const retryTranslate = await translatePoints(language, points, {
+      // Only the drifted points are re-translated: the others already passed a
+      // blind comparison and re-writing them would spend credits for nothing.
+      const retryPointsInput = points.filter((point) => seriousLabels.includes(point.label));
+      const retryTranslate = await translatePoints(language, retryPointsInput, {
         client,
         context,
         feedback,
@@ -370,6 +378,10 @@ export async function verifyLanguage(input: {
     action,
     failedCritical,
     seriousLabels: seriousFinal.map((item) => item.label),
+    first: {
+      backs: firstBacks.items,
+      compares: firstCompare.items,
+    },
     retry,
     metas,
   };
