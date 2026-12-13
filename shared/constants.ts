@@ -10,7 +10,7 @@ export const RECORDED_CREW_ID = "00000000-0000-0000-0000-000000000003";
 export const SAMPLE_CREW_ID = TEMPLATE_CREW_ID;
 export const SAMPLE_CREW_NAME = "Sample site history (synthetic)";
 
-export const SCHEMA_VERSION = "0004";
+export const SCHEMA_VERSION = "0005";
 
 export const LIMITS = {
   instructionMin: 10,

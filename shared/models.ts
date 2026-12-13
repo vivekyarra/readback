@@ -87,8 +87,17 @@ export function modelProvider(modelId: string): Provider {
   return MODELS[modelId]?.provider ?? "anthropic";
 }
 
-export function modelForStage(stage: StageName): StageModelPlan {
-  const envOverride = process.env[`MODEL_${stage.toUpperCase()}`];
-  const plan = STAGE_MODELS[stage];
-  return envOverride ? { ...plan, primary: envOverride } : plan;
+/** Cheapest models first, used when a provider must be avoided. */
+export function modelPriceRank(modelId: string): number {
+  const model = MODELS[modelId];
+  if (!model) return Number.POSITIVE_INFINITY;
+  return model.inputPerMillion * 8 + model.outputPerMillion;
+}
+
+export function preferredModelForProvider(provider: Provider, exclude: readonly string[] = []): string | null {
+  return (
+    Object.values(MODELS)
+      .filter((model) => model.provider === provider && !exclude.includes(model.id))
+      .sort((a, b) => modelPriceRank(a.id) - modelPriceRank(b.id))[0]?.id ?? null
+  );
 }
