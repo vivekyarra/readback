@@ -433,7 +433,7 @@ export type LanguageInsightDTO = {
   drift: { drifted: number; total: number; rate: number };
   terms: TermFailureDTO[];
   examples: string[];
-  /** Daily failure counts for the last 14 days, oldest first. */
+  /** Daily failure counts for the last 30 days, oldest first. */
   trend: number[];
   suggestions: SuggestionDTO[];
 };
