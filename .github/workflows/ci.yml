@@ -15,9 +15,25 @@ concurrency:
 
 jobs:
   web:
-    name: Typecheck, test, build
+    name: Typecheck, migrate, test, build
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: readback
+          POSTGRES_PASSWORD: readback
+          POSTGRES_DB: readback
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U readback -d readback"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgres://readback:readback@localhost:5432/readback
     steps:
       - uses: actions/checkout@v4
 
@@ -32,7 +48,10 @@ jobs:
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Unit tests
+      - name: Apply migrations to a clean database
+        run: npm run db:reset
+
+      - name: Unit and database tests
         run: npm test
 
       - name: Production build
