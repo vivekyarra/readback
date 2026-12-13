@@ -3,14 +3,21 @@ export class HttpError extends Error {
   readonly code: string;
   readonly hint?: string;
   readonly details?: unknown;
+  readonly headers?: Record<string, string>;
 
-  constructor(status: number, code: string, message: string, options?: { hint?: string; details?: unknown }) {
+  constructor(
+    status: number,
+    code: string,
+    message: string,
+    options?: { hint?: string; details?: unknown; headers?: Record<string, string> },
+  ) {
     super(message);
     this.name = "HttpError";
     this.status = status;
     this.code = code;
     this.hint = options?.hint;
     this.details = options?.details;
+    this.headers = options?.headers;
   }
 }
 
@@ -34,8 +41,8 @@ export function gone(message: string, code = "gone"): HttpError {
   return new HttpError(410, code, message);
 }
 
-export function conflict(message: string, code = "conflict"): HttpError {
-  return new HttpError(409, code, message);
+export function conflict(message: string, code = "conflict", hint?: string): HttpError {
+  return new HttpError(409, code, message, hint ? { hint } : undefined);
 }
 
 export function unprocessable(message: string, code = "unprocessable", hint?: string): HttpError {
