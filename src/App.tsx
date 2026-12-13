@@ -1,8 +1,12 @@
 import { useEffect } from "react";
 import { Route, Routes, useLocation } from "react-router-dom";
 
+import Console from "./pages/Console";
+import Insights from "./pages/Insights";
 import Landing from "./pages/Landing";
+import Ledger from "./pages/Ledger";
 import NotFound from "./pages/NotFound";
+import UnderTheHood from "./pages/UnderTheHood";
 
 function ScrollToTop() {
   const { pathname, hash } = useLocation();
@@ -27,6 +31,10 @@ export default function App() {
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/c/:crewId" element={<Console />} />
+        <Route path="/c/:crewId/ledger" element={<Ledger />} />
+        <Route path="/c/:crewId/insights" element={<Insights />} />
+        <Route path="/c/:crewId/how" element={<UnderTheHood />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </>
