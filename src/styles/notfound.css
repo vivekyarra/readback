@@ -1,0 +1,32 @@
+.notfound {
+  min-height: 100vh;
+  display: grid;
+  place-items: center;
+  padding: 40px 0;
+}
+
+.notfound__inner {
+  max-width: 620px;
+  display: grid;
+  gap: 20px;
+  justify-items: start;
+}
+
+.notfound__inner .eyebrow {
+  margin-top: 34px;
+}
+
+.notfound__inner h1 {
+  font-size: clamp(2.6rem, 7vw, 4.4rem);
+}
+
+.notfound__inner .btn {
+  margin-top: 10px;
+}
+
+.notfound__code {
+  margin-top: 26px;
+  color: var(--muted-dim);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+}
