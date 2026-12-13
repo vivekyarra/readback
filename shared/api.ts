@@ -116,6 +116,33 @@ export type PointResultDTO = {
   decidedAt: string;
 };
 
+export type GraderDetailDTO = {
+  grader: "A" | "B";
+  provider: Provider;
+  model: string;
+  verdict: GraderVerdict;
+  evidenceQuote: string | null;
+  misunderstanding: string | null;
+  confidence: number | null;
+};
+
+/** Supervisor-only view of one answer, with both graders kept separate. */
+export type AnswerDetailDTO = {
+  pointId: string;
+  label: string;
+  round: number;
+  questionText: string;
+  answerText: string;
+  answerEnglish: string | null;
+  viaVoice: boolean;
+  createdAt: string;
+  graderA: GraderDetailDTO | null;
+  graderB: GraderDetailDTO | null;
+  finalVerdict: FinalVerdict | null;
+  summary: string | null;
+  decidedAt: string | null;
+};
+
 export type DeliveryBoardDTO = {
   deliveryId: string;
   briefId: string;
@@ -140,6 +167,8 @@ export type DeliveryBoardDTO = {
   latestRound: number | null;
   /** Every round, oldest first, so the drawer can show the clarification result. */
   results: PointResultDTO[];
+  /** Latest answer per point, with each grader's verdict and evidence. */
+  answers: AnswerDetailDTO[];
 };
 
 export type ClarificationDTO = {
@@ -244,6 +273,84 @@ export type GradeResponse = {
       clarification: ClarificationDTO | null;
     }[];
   };
+};
+
+export type WorkerLanguageDTO = {
+  code: string;
+  name: string;
+  nativeName: string;
+  dir: "ltr" | "rtl";
+  speech: string;
+};
+
+export type WorkerPointDTO = {
+  pointId: string;
+  label: string;
+  /** The instruction text in the worker's language. */
+  textNative: string;
+  /** The question for the round this point is on (clarification question after round 1). */
+  questionNative: string;
+  critical: boolean;
+  round: number;
+  answered: boolean;
+  answerText: string | null;
+  /** Set when the current question came from a supervisor clarification. */
+  clarificationId: string | null;
+  understood: boolean;
+};
+
+/**
+ * The worker page never receives grader verdicts, evidence or other workers'
+ * data. It only knows: the briefing, the questions still to answer, and whether
+ * the supervisor has clarified something.
+ */
+export type WorkerViewDTO = {
+  crew: { id: string; name: string; supervisor: string };
+  briefId: string;
+  deliveryId: string;
+  workerId: string;
+  workerName: string;
+  role: string;
+  language: WorkerLanguageDTO | null;
+  canChooseLanguage: boolean;
+  status: DeliveryStatus;
+  /** The round the worker is answering, or the last answered round. */
+  round: number;
+  points: WorkerPointDTO[];
+  clarifications: ClarificationDTO[];
+  allUnderstood: boolean;
+  /** True when a supervisor clarification is waiting to be answered. */
+  pendingClarification: boolean;
+  /** True when the answers are stored but the two graders have not finished. */
+  checking: boolean;
+  recorded: boolean;
+  sentAt: string | null;
+};
+
+export type WorkerAnswerRequest = {
+  round: number;
+  answers: { pointId: string; text: string; viaVoice?: boolean }[];
+};
+
+export type WorkerAnswerResponse = {
+  worker: WorkerViewDTO;
+};
+
+export type WorkerLanguageRequest = {
+  languageCode: string;
+};
+
+export type WorkerLanguageResponse = {
+  worker: WorkerViewDTO;
+};
+
+export type TranscribeRequest = {
+  audioBase64: string;
+  mime: string;
+};
+
+export type TranscribeResponse = {
+  text: string;
 };
 
 export function isFinalVerdict(value: string): value is FinalVerdict {

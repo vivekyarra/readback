@@ -19,6 +19,7 @@ import { appendEvent } from "../events";
 import { conflict, unprocessable, unavailable } from "../errors";
 import { claimStage } from "./claim";
 import { requireBrief } from "./context";
+import type { BriefRow, CrewRow } from "./context";
 import type { BriefLanguage } from "./state";
 import { briefLanguages, loadBriefState } from "./state";
 
@@ -257,6 +258,20 @@ export async function translateStage(
   deps: ApiDeps = {},
 ): Promise<BriefStateDTO> {
   const { crew, brief } = await requireBrief(request, briefId);
+  return translateBrief(crew, brief, deps);
+}
+
+/**
+ * Translate every crew language that is still missing a current translation.
+ * Exposed at brief level so the judge slot can trigger it from the worker page,
+ * where there is no supervisor token but the delivery is already authenticated.
+ */
+export async function translateBrief(
+  crew: CrewRow,
+  brief: BriefRow,
+  deps: ApiDeps = {},
+): Promise<BriefStateDTO> {
+  const briefId = brief.id;
   const points = await pointsFor(briefId);
   if (points.length === 0) {
     throw conflict("Split the instruction before translating it.", "split_required");
@@ -383,7 +398,17 @@ export async function verifyStage(
   briefId: string,
   deps: ApiDeps = {},
 ): Promise<BriefStateDTO> {
-  const { crew } = await requireBrief(request, briefId);
+  const { crew, brief } = await requireBrief(request, briefId);
+  return verifyBrief(crew, brief, deps);
+}
+
+/** Verify every translated language that still has an unverified or missing point. */
+export async function verifyBrief(
+  crew: CrewRow,
+  brief: BriefRow,
+  deps: ApiDeps = {},
+): Promise<BriefStateDTO> {
+  const briefId = brief.id;
   const points = await pointsFor(briefId);
   if (points.length === 0) {
     throw conflict("Split and translate the instruction before verifying it.", "split_required");
