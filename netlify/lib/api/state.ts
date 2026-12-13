@@ -1,4 +1,5 @@
 import type {
+  AnswerDetailDTO,
   ApprovalDTO,
   BriefDTO,
   BriefStateDTO,
@@ -8,6 +9,7 @@ import type {
   CrewStateDTO,
   DeliveryBoardDTO,
   DeliveryStatus,
+  GraderDetailDTO,
   LanguageStateDTO,
   PointDTO,
   PointResultDTO,
@@ -17,7 +19,7 @@ import type {
 } from "../../../shared/api";
 import type { LanguageInfo } from "../../../shared/languages";
 import { languageByCode, LANGUAGES } from "../../../shared/languages";
-import type { DriftVerdictName, FinalVerdict } from "../../../shared/verdict";
+import type { DriftVerdictName, FinalVerdict, GraderVerdict } from "../../../shared/verdict";
 import { isSeriousDrift } from "../../../shared/verdict";
 import { many, one } from "../db";
 import type { BriefRow, CrewRow } from "./context";
@@ -97,6 +99,27 @@ type ClarificationRow = {
 type ApprovalRow = {
   language_code: string;
   approved_at: Date;
+};
+
+type AnswerRow = {
+  id: string;
+  delivery_id: string;
+  point_id: string;
+  label: string;
+  point_ord: number;
+  round: number;
+  question_text: string;
+  answer_text: string;
+  answer_english: string | null;
+  via_voice: boolean;
+  created_at: Date;
+  grader: "A" | "B" | null;
+  provider: string | null;
+  model: string | null;
+  verdict: GraderVerdict | null;
+  evidence_quote: string | null;
+  misunderstanding: string | null;
+  confidence: string | null;
 };
 
 type WorkerRow = {
@@ -214,8 +237,16 @@ export async function loadBriefState(
   );
   if (!brief) return null;
 
-  const [points, translations, deliveries, results, clarifications, approvalRows, languageRows] =
-    await Promise.all([
+  const [
+    points,
+    translations,
+    deliveries,
+    results,
+    clarifications,
+    approvalRows,
+    languageRows,
+    answerRows,
+  ] = await Promise.all([
       many<PointRow>(
         `SELECT id, brief_id, ord, label, text, critical, key_terms, check_question,
                 expected_answer, common_misreadings
@@ -279,6 +310,19 @@ export async function loadBriefState(
          JOIN workers w2 ON w2.crew_id = $1 AND w2.language_code = t.language_code
          WHERE p.brief_id = $1`,
         [brief.crew_id],
+      ),
+      many<AnswerRow>(
+        `SELECT a.id, a.delivery_id, a.point_id, p.label, p.ord AS point_ord, a.round,
+                a.question_text, a.answer_text, a.answer_english, a.via_voice, a.created_at,
+                v.grader, v.provider, v.model, v.verdict, v.evidence_quote, v.misunderstanding,
+                v.confidence
+         FROM answers a
+         JOIN points p ON p.id = a.point_id
+         JOIN deliveries d ON d.id = a.delivery_id
+         LEFT JOIN verdicts v ON v.answer_id = a.id
+         WHERE d.brief_id = $1
+         ORDER BY p.ord ASC, a.round ASC, v.grader ASC`,
+        [briefId],
       ),
     ]);
 
@@ -375,6 +419,8 @@ export async function loadBriefState(
     resultsByDelivery.set(row.delivery_id, list);
   }
 
+  const answersByDelivery = latestAnswerDetails(answerRows, results);
+
   const deliveriesDTO: DeliveryBoardDTO[] = deliveries.map((delivery) => {
     const rounds = resultsByDelivery.get(delivery.id) ?? [];
     const latest = new Map<string, ResultRow>();
@@ -413,6 +459,7 @@ export async function loadBriefState(
           decidedAt: iso(row.decided_at) ?? new Date().toISOString(),
         }),
       ),
+      answers: answersByDelivery.get(delivery.id) ?? [],
     };
   });
 
@@ -450,6 +497,80 @@ export async function loadBriefState(
 function languageOrder(code: string): number {
   const index = LANGUAGES.findIndex((language) => language.code === code);
   return index === -1 ? LANGUAGES.length + 1 : index;
+}
+
+/**
+ * The drawer shows only the most recent round per point; older rounds remain in
+ * `results` so the clarification history stays visible.
+ */
+function latestAnswerDetails(
+  rows: readonly AnswerRow[],
+  results: readonly ResultRow[],
+): Map<string, AnswerDetailDTO[]> {
+  const resultByKey = new Map(
+    results.map((result) => [
+      `${result.delivery_id}:${result.point_id}:${result.round}`,
+      result,
+    ]),
+  );
+
+  const grouped = new Map<string, Map<number, AnswerRow[]>>();
+  for (const row of rows) {
+    const key = `${row.delivery_id}:${row.point_id}`;
+    const rounds = grouped.get(key) ?? new Map<number, AnswerRow[]>();
+    const list = rounds.get(row.round) ?? [];
+    list.push(row);
+    rounds.set(row.round, list);
+    grouped.set(key, rounds);
+  }
+
+  const byDelivery = new Map<string, AnswerDetailDTO[]>();
+  for (const rounds of grouped.values()) {
+    const latestRound = Math.max(...rounds.keys());
+    const latest = rounds.get(latestRound) ?? [];
+    const first = latest[0];
+    if (!first) continue;
+    const result = resultByKey.get(`${first.delivery_id}:${first.point_id}:${latestRound}`);
+    const grader = (name: "A" | "B"): GraderDetailDTO | null => {
+      const row = latest.find((candidate) => candidate.grader === name);
+      if (!row || !row.verdict) return null;
+      const confidence = row.confidence === null ? Number.NaN : Number(row.confidence);
+      return {
+        grader: name,
+        provider: (row.provider ?? "openai") as GraderDetailDTO["provider"],
+        model: row.model ?? "",
+        verdict: row.verdict,
+        evidenceQuote: row.evidence_quote,
+        misunderstanding: row.misunderstanding,
+        confidence: Number.isFinite(confidence) ? confidence : null,
+      };
+    };
+
+    const detail: AnswerDetailDTO = {
+      pointId: first.point_id,
+      label: first.label,
+      round: latestRound,
+      questionText: first.question_text,
+      answerText: first.answer_text,
+      answerEnglish: first.answer_english,
+      viaVoice: first.via_voice,
+      createdAt: iso(first.created_at) ?? new Date().toISOString(),
+      graderA: grader("A"),
+      graderB: grader("B"),
+      finalVerdict: result?.final_verdict ?? null,
+      summary: result?.summary ?? null,
+      decidedAt: iso(result?.decided_at ?? null),
+    };
+
+    const list = byDelivery.get(first.delivery_id) ?? [];
+    list.push(detail);
+    byDelivery.set(first.delivery_id, list);
+  }
+
+  for (const list of byDelivery.values()) {
+    list.sort((a, b) => a.label.localeCompare(b.label, "en", { numeric: true }));
+  }
+  return byDelivery;
 }
 
 export type BriefLanguage = LanguageInfo & { code: string };

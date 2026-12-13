@@ -8,6 +8,13 @@ import { health } from "./health";
 import { showRecordedRun } from "./recorded";
 import type { ApiDeps } from "./stages";
 import { approveStage, sendStage, splitStage, translateStage, verifyStage } from "./stages";
+import { clarifyDelivery, simulateDelivery, simulateReanswer } from "./deliveries";
+import {
+  chooseLanguage,
+  submitAnswers,
+  transcribeForWorker,
+  workerViewByToken,
+} from "./worker";
 import { conditionalJson, errorResponse, jsonResponse, readJson } from "../http";
 import { enforceRateLimit } from "../rate";
 import { badRequest, HttpError } from "../errors";
@@ -28,6 +35,37 @@ const approveSchema = z.object({
 });
 
 const createCrewSchema = z.object({}).passthrough();
+
+const workerIdSchema = z.object({
+  workerId: z.string().uuid("workerId must be a UUID"),
+});
+
+const pointIdSchema = z.object({
+  pointId: z.string().uuid("pointId must be a UUID"),
+});
+
+const workerLanguageSchema = z.object({
+  languageCode: z.string().trim().min(2).max(8),
+});
+
+const workerAnswersSchema = z.object({
+  round: z.number().int().min(1).max(LIMITS.maxClarificationRounds),
+  answers: z
+    .array(
+      z.object({
+        pointId: z.string().uuid("pointId must be a UUID"),
+        text: z.string().trim().min(1).max(LIMITS.answerMax),
+        viaVoice: z.boolean().optional(),
+      }),
+    )
+    .min(1)
+    .max(LIMITS.maxPoints),
+});
+
+const transcribeSchema = z.object({
+  audioBase64: z.string().min(1, "Record something first."),
+  mime: z.string().trim().min(3).max(80),
+});
 
 function uuidParam(value: string): string {
   const result = idSchema.safeParse(value);
@@ -141,6 +179,66 @@ async function route(
     const briefId = uuidParam(recordedMatch[1]);
     enforceRateLimit(request, "brief:recorded", 20);
     return jsonResponse(await showRecordedRun(request, briefId));
+  }
+
+  const simulateMatch = /^\/api\/briefs\/([^/]+)\/simulate$/.exec(pathname);
+  if (simulateMatch?.[1]) {
+    if (method !== "POST") throw methodNotAllowed(["POST"]);
+    const briefId = uuidParam(simulateMatch[1]);
+    enforceRateLimit(request, "brief:simulate", 60);
+    const body = await readJson(request, workerIdSchema);
+    return jsonResponse(await simulateDelivery(request, briefId, body.workerId, deps));
+  }
+
+  const clarifyMatch = /^\/api\/deliveries\/([^/]+)\/clarify$/.exec(pathname);
+  if (clarifyMatch?.[1]) {
+    if (method !== "POST") throw methodNotAllowed(["POST"]);
+    const deliveryId = uuidParam(clarifyMatch[1]);
+    enforceRateLimit(request, "delivery:clarify", 30);
+    const body = await readJson(request, pointIdSchema);
+    return jsonResponse(await clarifyDelivery(request, deliveryId, body.pointId, deps));
+  }
+
+  const reanswerMatch = /^\/api\/deliveries\/([^/]+)\/simulate-reanswer$/.exec(pathname);
+  if (reanswerMatch?.[1]) {
+    if (method !== "POST") throw methodNotAllowed(["POST"]);
+    const deliveryId = uuidParam(reanswerMatch[1]);
+    enforceRateLimit(request, "delivery:reanswer", 60);
+    const body = await readJson(request, pointIdSchema);
+    return jsonResponse(await simulateReanswer(request, deliveryId, body.pointId, deps));
+  }
+
+  const workerTokenMatch = /^\/api\/w\/([^/]+)$/.exec(pathname);
+  if (workerTokenMatch?.[1]) {
+    if (method !== "GET") throw methodNotAllowed(["GET"]);
+    enforceRateLimit(request, "worker:view", 120);
+    return jsonResponse(await workerViewByToken(workerTokenMatch[1], { markOpened: true }));
+  }
+
+  const workerLanguageMatch = /^\/api\/w\/([^/]+)\/language$/.exec(pathname);
+  if (workerLanguageMatch?.[1]) {
+    if (method !== "POST") throw methodNotAllowed(["POST"]);
+    enforceRateLimit(request, "worker:language", 10);
+    const body = await readJson(request, workerLanguageSchema);
+    const worker = await chooseLanguage(workerLanguageMatch[1], body.languageCode, deps);
+    return jsonResponse({ worker });
+  }
+
+  const workerAnswersMatch = /^\/api\/w\/([^/]+)\/answers$/.exec(pathname);
+  if (workerAnswersMatch?.[1]) {
+    if (method !== "POST") throw methodNotAllowed(["POST"]);
+    enforceRateLimit(request, "worker:answers", 20);
+    const body = await readJson(request, workerAnswersSchema);
+    const worker = await submitAnswers(workerAnswersMatch[1], body.round, body.answers, deps);
+    return jsonResponse({ worker });
+  }
+
+  const workerTranscribeMatch = /^\/api\/w\/([^/]+)\/transcribe$/.exec(pathname);
+  if (workerTranscribeMatch?.[1]) {
+    if (method !== "POST") throw methodNotAllowed(["POST"]);
+    enforceRateLimit(request, "worker:transcribe", 20);
+    const body = await readJson(request, transcribeSchema);
+    return jsonResponse(await transcribeForWorker(workerTranscribeMatch[1], body, deps));
   }
 
   const briefMatch = /^\/api\/briefs\/([^/]+)$/.exec(pathname);
