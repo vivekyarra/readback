@@ -3,8 +3,11 @@ import { z } from "zod";
 
 import { LIMITS } from "../../../shared/constants";
 import { createBrief, getBriefState } from "./briefs";
+import { getCalls } from "./calls";
 import { createCrew, getCrewState } from "./crews";
 import { health } from "./health";
+import { getInsights, suggestForLanguage } from "./insights";
+import { getLedger } from "./ledger";
 import { showRecordedRun } from "./recorded";
 import type { ApiDeps } from "./stages";
 import { approveStage, sendStage, splitStage, translateStage, verifyStage } from "./stages";
@@ -135,6 +138,39 @@ async function route(
     if (method !== "GET") throw methodNotAllowed(["GET"]);
     const crewId = uuidParam(crewMatch[1]);
     return jsonResponse(await getCrewState(request, crewId));
+  }
+
+  const ledgerMatch = /^\/api\/crews\/([^/]+)\/ledger$/.exec(pathname);
+  if (ledgerMatch?.[1]) {
+    if (method !== "GET") throw methodNotAllowed(["GET"]);
+    const crewId = uuidParam(ledgerMatch[1]);
+    enforceRateLimit(request, "crew:ledger", 60);
+    return jsonResponse(await getLedger(request, crewId));
+  }
+
+  const insightsMatch = /^\/api\/crews\/([^/]+)\/insights$/.exec(pathname);
+  if (insightsMatch?.[1]) {
+    if (method !== "GET") throw methodNotAllowed(["GET"]);
+    const crewId = uuidParam(insightsMatch[1]);
+    enforceRateLimit(request, "crew:insights", 60);
+    return jsonResponse(await getInsights(request, crewId));
+  }
+
+  const suggestMatch = /^\/api\/crews\/([^/]+)\/insights\/suggest$/.exec(pathname);
+  if (suggestMatch?.[1]) {
+    if (method !== "POST") throw methodNotAllowed(["POST"]);
+    const crewId = uuidParam(suggestMatch[1]);
+    enforceRateLimit(request, "crew:suggest", 10);
+    const body = await readJson(request, approveSchema);
+    return jsonResponse(await suggestForLanguage(request, crewId, body.languageCode, deps));
+  }
+
+  const callsMatch = /^\/api\/crews\/([^/]+)\/calls$/.exec(pathname);
+  if (callsMatch?.[1]) {
+    if (method !== "GET") throw methodNotAllowed(["GET"]);
+    const crewId = uuidParam(callsMatch[1]);
+    enforceRateLimit(request, "crew:calls", 60);
+    return jsonResponse(await getCalls(request, crewId));
   }
 
   if (pathname === "/api/briefs") {
