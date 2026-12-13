@@ -11,7 +11,7 @@ import {
   SEED_TRANSLATIONS,
 } from "../shared/demo";
 import { RECORDED_CREW_ID, SEED_BRIEF_TEXT } from "../shared/constants";
-import { creditsFor, modelForStage, type StageName } from "../shared/models";
+import { STAGE_MODELS, creditsFor, type StageName } from "../shared/models";
 import { finalVerdict } from "../shared/verdict";
 import {
   deterministicToken,
@@ -329,7 +329,7 @@ function callRows(): string[][] {
   ];
 
   return calls.map((call) => {
-    const plan = modelForStage(call.stage);
+    const plan = STAGE_MODELS[call.stage];
     const modelId = call.modelId ?? plan.primary;
     return [
       sqlString(RECORDED_CREW_ID) + "::uuid",

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { RECORDED_BRIEF_ID, TEMPLATE_CREW_ID } from "../../shared/constants";
+import { dbAiStore } from "../../netlify/lib/ai/store";
 import { newCrewToken } from "../../netlify/lib/auth";
 import { crewRowCounts, many, one, ping, query, schemaVersion } from "../../netlify/lib/db";
 import {
@@ -15,7 +16,7 @@ const EVENT_CREW = randomUUID();
 
 beforeAll(async () => {
   const result = await applyMigrations({ reset: true });
-  expect(result.version).toBe("0004");
+  expect(result.version).toBe("0005");
   const { hash } = newCrewToken();
   await query(
     `INSERT INTO crews (id, name, site_type, supervisor, owner_token)
@@ -31,7 +32,7 @@ afterAll(async () => {
 describe("schema", () => {
   it("reports its version and accepts queries", async () => {
     expect(await ping()).toBe(true);
-    expect(await schemaVersion()).toBe("0004");
+    expect(await schemaVersion()).toBe("0005");
   });
 
   it("seeds the 30-day synthetic crew", async () => {
@@ -134,6 +135,52 @@ describe("schema", () => {
       needs_followup: "0",
       waiting: "1",
     });
+  });
+});
+
+describe("AI telemetry", () => {
+  it("records a per-language call and caches a stage result", async () => {
+    const callId = await dbAiStore.recordCall({
+      crewId: EVENT_CREW,
+      briefId: null,
+      stage: "translate",
+      provider: "anthropic",
+      model: "claude-haiku-5-5",
+      languageCode: "es",
+      latencyMs: 123,
+      inputTokens: 100,
+      outputTokens: 50,
+      ok: true,
+      isFallback: false,
+      fromCache: false,
+      estCredits: 0.0625,
+      error: null,
+    });
+    expect(callId).toBeGreaterThan(0);
+
+    const stored = await one<{ language_code: string; est_credits: string }>(
+      "SELECT language_code, est_credits FROM ai_calls WHERE id = $1",
+      [callId],
+    );
+    expect(stored?.language_code).toBe("es");
+    expect(Number(stored?.est_credits)).toBe(0.0625);
+
+    const key = `integration-${EVENT_CREW}`;
+    await dbAiStore.putCachedStage({
+      key,
+      stage: "translate",
+      model: "claude-haiku-5-5",
+      output: { items: [{ label: "P1", text_native: "cerrado", question_native: "¿Qué haces?" }] },
+      sourceCallId: callId,
+    });
+    try {
+      const cached = await dbAiStore.getCachedStage(key);
+      expect(cached?.output).toMatchObject({ items: [{ label: "P1" }] });
+      expect(cached?.latencyMs).toBe(123);
+      expect(cached?.sourceCallId).toBe(callId);
+    } finally {
+      await query("DELETE FROM stage_cache WHERE key = $1", [key]);
+    }
   });
 });
 
