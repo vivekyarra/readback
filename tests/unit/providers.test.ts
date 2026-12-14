@@ -44,12 +44,16 @@ describe("AI Gateway adapters", () => {
     expect((calls[0]?.init.headers as Record<string, string>)["x-api-key"]).toBe(
       "test-anthropic-key",
     );
-    expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({
+    const sent = JSON.parse(String(calls[0]?.init.body));
+    expect(sent).toMatchObject({
       model: "claude-haiku-5-5",
-      temperature: 0.2,
       system: "system",
+      output_config: { effort: "low" },
       messages: [{ role: "user", content: "user" }],
     });
+    // Claude Haiku 5.5 rejects non-default sampling parameters (HTTP 400).
+    expect(sent).not.toHaveProperty("temperature");
+    expect(sent.max_tokens).toBeGreaterThanOrEqual(4000);
     expect(result).toEqual({ text: "{}", inputTokens: 11, outputTokens: 7 });
   });
 
@@ -72,12 +76,41 @@ describe("AI Gateway adapters", () => {
     );
 
     expect(calls[0]?.url).toBe("https://openai.test/v1/chat/completions");
-    expect(JSON.parse(String(calls[0]?.init.body))).toMatchObject({
+    const sent = JSON.parse(String(calls[0]?.init.body));
+    expect(sent).toMatchObject({
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: "system" },
         { role: "user", content: "user" },
       ],
+    });
+    // GPT-5 family rejects max_tokens and non-default temperature (HTTP 400).
+    expect(sent).not.toHaveProperty("max_tokens");
+    expect(sent).not.toHaveProperty("temperature");
+    expect(sent.max_completion_tokens).toBeGreaterThanOrEqual(4000);
+  });
+
+  it("puts the provider's own error sentence into the error message", async () => {
+    const fetchImpl = (async () =>
+      new Response(JSON.stringify({ error: { message: "temperature is not supported" } }), {
+        status: 400,
+      })) as typeof fetch;
+    await expect(
+      callProvider(
+        {
+          provider: "anthropic",
+          model: "claude-haiku-5-5",
+          system: "system",
+          user: "user",
+          temperature: 0.2,
+          maxOutputTokens: 100,
+        },
+        { fetchImpl },
+      ),
+    ).rejects.toMatchObject({
+      code: "http",
+      status: 400,
+      message: "anthropic returned HTTP 400: temperature is not supported",
     });
   });
 

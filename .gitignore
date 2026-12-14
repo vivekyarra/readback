@@ -14,4 +14,5 @@ blob-report/
 Thumbs.db
 .tmp/
 stress/bin/
+stress/*.exe
 docs/screenshots/tmp/

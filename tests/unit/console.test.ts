@@ -1,9 +1,37 @@
 import { describe, expect, it } from "vitest";
 
-import { BRIEF_RANK, DELIVERY_META, driftBadge, eventSummary, initials, pluralize, stageDone, shortHash, verdictMeta } from "../../src/lib/console";
+import { BRIEF_RANK, DELIVERY_META, deliveryTimeline, driftBadge, eventSummary, initials, pluralize, stageDone, shortHash, verdictMeta } from "../../src/lib/console";
 import type { BriefStatus } from "../../shared/api";
 
 describe("console presentation helpers", () => {
+  it("shows when a worker last answered, never a bare dash", () => {
+    // Regression: "Answered —" was shown for workers who had answered but not cleared.
+    const answered = deliveryTimeline({
+      openedAt: "2026-12-14T16:04:00.000Z",
+      completedAt: null,
+      isSimulated: false,
+      answers: [
+        { createdAt: "2026-12-14T16:05:00.000Z" },
+        { createdAt: "2026-12-14T16:06:00.000Z" },
+      ],
+    });
+    expect(answered).toMatch(/^Opened .+ · Last answer .+$/);
+    expect(answered).not.toContain("—");
+    expect(answered).not.toContain("Cleared");
+
+    const simulated = deliveryTimeline({
+      openedAt: null,
+      completedAt: "2026-12-14T16:07:00.000Z",
+      isSimulated: true,
+      answers: [{ createdAt: "2026-12-14T16:05:00.000Z" }],
+    });
+    expect(simulated).toMatch(/^Last answer .+ · Cleared .+$/);
+
+    expect(
+      deliveryTimeline({ openedAt: null, completedAt: null, isSimulated: false, answers: [] }),
+    ).toBe("Not opened yet");
+  });
+
   it("ranks brief statuses monotonically from draft to sent", () => {
     const order: BriefStatus[] = [
       "draft",
@@ -46,7 +74,10 @@ describe("console presentation helpers", () => {
     ).toMatchObject({ glyph: "⚠", label: "Unverified", tone: "red" });
     expect(
       driftBadge({ attempt: 1, retried: true, driftVerdict: "minor_drift", isCurrent: true }),
-    ).toMatchObject({ glyph: "?", label: "Minor drift", tone: "amber" });
+    ).toMatchObject({ glyph: "↻", label: "Fixed", tone: "amber" });
+    expect(
+      driftBadge({ attempt: 1, retried: false, driftVerdict: "minor_drift", isCurrent: true }),
+    ).toMatchObject({ glyph: "✓", label: "Verified · wording", tone: "green" });
     expect(
       driftBadge({ attempt: 1, retried: true, driftVerdict: "meaning_changed", isCurrent: false }),
     ).toMatchObject({ glyph: "⚠", label: "Replaced" });

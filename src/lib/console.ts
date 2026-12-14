@@ -167,7 +167,10 @@ export function driftBadge(input: {
       : { glyph: "✓", label: "Verified", tone: "green" };
   }
   if (input.driftVerdict === "minor_drift") {
-    return { glyph: "?", label: "Minor drift", tone: "amber" };
+    // Wording differs but a worker would act the same way: verified (spec §13.7).
+    return input.retried
+      ? { glyph: "↻", label: "Fixed", tone: "amber" }
+      : { glyph: "✓", label: "Verified · wording", tone: "green" };
   }
   return { glyph: "⚠", label: "Unverified", tone: "red" };
 }
@@ -179,6 +182,30 @@ export function initials(name: string): string {
   const first = parts[0] ?? "";
   const last = parts[parts.length - 1] ?? "";
   return `${first[0] ?? ""}${last[0] ?? ""}`.toUpperCase();
+}
+
+/**
+ * The drawer's one-line history for a worker. `completedAt` is only set when a
+ * worker clears, so "answered" comes from their latest stored answer; empty
+ * steps are left out instead of printing "—".
+ */
+export function deliveryTimeline(delivery: {
+  openedAt: string | null;
+  completedAt: string | null;
+  isSimulated: boolean;
+  answers: readonly { createdAt: string }[];
+}): string {
+  const lastAnswer = delivery.answers
+    .map((answer) => answer.createdAt)
+    .filter((value) => !Number.isNaN(new Date(value).getTime()))
+    .sort()
+    .at(-1);
+  const parts: string[] = [];
+  if (delivery.openedAt) parts.push(`Opened ${localeTime(delivery.openedAt)}`);
+  if (lastAnswer) parts.push(`Last answer ${localeTime(lastAnswer)}`);
+  if (delivery.completedAt) parts.push(`Cleared ${localeTime(delivery.completedAt)}`);
+  if (parts.length > 0) return parts.join(" · ");
+  return delivery.isSimulated ? "Simulated · waiting to answer" : "Not opened yet";
 }
 
 export function localeTime(value: string | null | undefined, withSeconds = false): string {

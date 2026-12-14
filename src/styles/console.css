@@ -1230,10 +1230,19 @@
 .drawer__body {
   flex: 1;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 16px 20px 40px;
   display: grid;
+  /* minmax(0, 1fr) stops long native-language text from widening the drawer
+     past the screen on narrow laptops and tablets. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 14px;
   align-content: start;
+}
+
+.drawer__body * {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .wpoint {
@@ -1301,7 +1310,7 @@
 
 .wpoint__graders {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
   gap: 9px;
 }
 

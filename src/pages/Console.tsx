@@ -452,7 +452,12 @@ export default function Console() {
   const total = state?.deliveries.length ?? 0;
 
   const pipelineFailure = failures.length > 0 ? failures : state?.failures ?? [];
-  const showFailurePanel = pipelineFailure.length > 0 || Boolean(pipelineError && pipelineError.status >= 500);
+  // A failed briefing loaded after a refresh has no in-memory error, but it is
+  // still failed in the database: keep the Retry / recorded-run panel visible.
+  const showFailurePanel =
+    pipelineFailure.length > 0 ||
+    Boolean(pipelineError && pipelineError.status >= 500) ||
+    (state?.brief.status === "failed" && !busy);
 
   if (!crewId) return null;
 
