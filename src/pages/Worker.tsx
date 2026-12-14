@@ -21,6 +21,7 @@ import {
   initialPhase,
   missingPoints,
   phaseAfterAnswer,
+  phaseAfterPoll,
   pollsForChange,
   stepLabel,
   type WorkerPhase,
@@ -97,7 +98,7 @@ export default function Worker() {
         .then((next) => {
           if (!alive) return;
           setView(next);
-          setPhase(phaseAfterAnswer(next));
+          setPhase((current) => phaseAfterPoll(current, next));
         })
         .catch(() => {
           // Keep the current screen; the next tick retries.

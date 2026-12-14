@@ -54,6 +54,18 @@ export function phaseAfterAnswer(view: WorkerViewDTO): WorkerPhase {
 }
 
 /**
+ * The screen after a background poll. A poll must never pull a worker out of
+ * the question screen (or back to the briefing) just because the server still
+ * says "opened": only real progress (grading, a clarification, cleared) moves
+ * the screen on.
+ */
+export function phaseAfterPoll(current: WorkerPhase, view: WorkerViewDTO): WorkerPhase {
+  const next = phaseAfterAnswer(view);
+  if ((current === "questions" || current === "brief") && next === "brief") return current;
+  return next;
+}
+
+/**
  * Polling is only useful while the server is still working or the supervisor
  * may still send a clarification. It stops in the read-only recorded run.
  */

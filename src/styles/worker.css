@@ -25,6 +25,9 @@
   font-family: var(--font-sans);
   font-size: 18px;
   line-height: 1.6;
+  /* Room for Netlify's floating "Powered by Netlify" badge so it never covers
+     the main button on a phone. */
+  padding-bottom: calc(88px + env(safe-area-inset-bottom, 0px));
 }
 
 .wp-page *,

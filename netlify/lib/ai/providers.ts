@@ -97,10 +97,14 @@ function buildRequest(
         "x-api-key": env.apiKey,
         "anthropic-version": "2023-06-01",
       },
+      // Current Claude models (Haiku 5.5 included) reject non-default sampling
+      // parameters with HTTP 400, and run adaptive thinking by default. We send
+      // no temperature, ask for low effort (short, cheap thinking), and give the
+      // budget headroom so thinking never starves the JSON answer.
       body: {
         model: request.model,
-        max_tokens: request.maxOutputTokens,
-        temperature: request.temperature,
+        max_tokens: Math.max(request.maxOutputTokens * 3, 4000),
+        output_config: { effort: "low" },
         system: request.system,
         messages: [{ role: "user", content: request.user }],
       },
@@ -114,10 +118,13 @@ function buildRequest(
         "content-type": "application/json",
         authorization: `Bearer ${env.apiKey}`,
       },
+      // GPT-5 family: `max_tokens` and non-default `temperature` are rejected
+      // (HTTP 400). Reasoning tokens count against max_completion_tokens, so
+      // keep effort low and leave headroom.
       body: {
         model: request.model,
-        temperature: request.temperature,
-        max_tokens: request.maxOutputTokens,
+        max_completion_tokens: Math.max(request.maxOutputTokens * 3, 4000),
+        reasoning_effort: "low",
         response_format: { type: "json_object" },
         messages: [
           { role: "system", content: request.system },
@@ -140,10 +147,13 @@ function buildRequest(
     body: {
       systemInstruction: { parts: [{ text: request.system }] },
       contents: [{ role: "user", parts: [{ text: request.user }] }],
+      // Gemini 3.x thinks by default and counts thinking against
+      // maxOutputTokens: keep thinking low and leave headroom for the JSON.
       generationConfig: {
         temperature: request.temperature,
-        maxOutputTokens: request.maxOutputTokens,
+        maxOutputTokens: Math.max(request.maxOutputTokens * 3, 4000),
         responseMimeType: "application/json",
+        thinkingConfig: { thinkingLevel: "low" },
       },
     },
   };
@@ -193,7 +203,7 @@ async function perform(
       rateLimited ? "rate_limited" : "http",
       rateLimited
         ? "The AI gateway is rate limiting requests right now."
-        : `${options.provider} returned HTTP ${response.status}.`,
+        : `${options.provider} returned HTTP ${response.status}: ${providerErrorText(raw)}`,
       {
         provider: options.provider,
         model: options.model,
@@ -333,6 +343,19 @@ export async function transcribeAudio(
     { fetchImpl, timeoutMs, provider: "google", model: request.model },
   );
   return result;
+}
+
+/** The provider's own error sentence, so the call log says *why* a call failed. */
+function providerErrorText(raw: string): string {
+  try {
+    const root = asRecord(JSON.parse(raw));
+    const error = asRecord(root.error);
+    const message = typeof error.message === "string" ? error.message : "";
+    if (message) return message.slice(0, 240);
+  } catch {
+    // not JSON - fall through
+  }
+  return raw.replace(/\s+/g, " ").trim().slice(0, 240) || "no details";
 }
 
 function asRecord(value: unknown): Record<string, unknown> {

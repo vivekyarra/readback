@@ -8,6 +8,7 @@ import {
   missingPoints,
   needsLanguageChoice,
   phaseAfterAnswer,
+  phaseAfterPoll,
   pollsForChange,
   stepLabel,
 } from "../../src/lib/worker";
@@ -59,6 +60,19 @@ function view(overrides: Partial<WorkerViewDTO> = {}): WorkerViewDTO {
 }
 
 describe("worker state machine", () => {
+  it("never lets a background poll pull a worker off the question screen", () => {
+    // Regression: the 3 s poll reset "questions" to "brief" while status was "opened".
+    expect(phaseAfterPoll("questions", view({ status: "opened" }))).toBe("questions");
+    expect(phaseAfterPoll("brief", view({ status: "opened" }))).toBe("brief");
+    // Real progress still moves the screen on.
+    expect(phaseAfterPoll("questions", view({ status: "answered", checking: true }))).toBe(
+      "checking",
+    );
+    expect(
+      phaseAfterPoll("waiting", view({ status: "cleared", allUnderstood: true })),
+    ).toBe("done");
+  });
+
   it("asks for a language before anything else when the slot has none", () => {
     const current = view({ language: null, canChooseLanguage: true });
     expect(needsLanguageChoice(current)).toBe(true);

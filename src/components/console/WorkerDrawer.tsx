@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import type { BriefStateDTO, GraderDetailDTO } from "../../../shared/api";
 import {
   DELIVERY_META,
+  deliveryTimeline,
   initials,
   localeTime,
   verdictMeta,
@@ -136,7 +137,7 @@ export function WorkerDrawer({
             <ArrowRight width="14" height="14" />
           </button>
           <span className="drawer__meta mono">
-            Opened {localeTime(delivery.openedAt)} · Answered {localeTime(delivery.completedAt)}
+            {deliveryTimeline(delivery)}
           </span>
         </div>
 
